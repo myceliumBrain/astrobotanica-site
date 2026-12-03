@@ -55,6 +55,8 @@ const TEXTOS_NOVOS: Record<Lang, Dicionario> = {
       licenseText:
         "Este texto está licenciado sob a {{license}}: pode ser copiado, distribuído e adaptado, para qualquer fim, desde que seja dado o crédito à autoria e ao Astrobotânica.",
       licenseName: "Creative Commons Atribuição 4.0 Internacional (CC BY 4.0)",
+      tocIntro: "Se preferir, navegue individualmente entre as {{count}} seções",
+      tocButton: "Seções",
     },
   },
   en: {
@@ -100,6 +102,8 @@ const TEXTOS_NOVOS: Record<Lang, Dicionario> = {
       licenseText:
         "This text is licensed under {{license}}: it may be copied, distributed and adapted for any purpose, as long as credit is given to the author and to Astrobotânica.",
       licenseName: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+      tocIntro: "If you prefer, jump straight to any of the {{count}} sections",
+      tocButton: "Sections",
     },
   },
 };
