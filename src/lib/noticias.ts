@@ -61,3 +61,45 @@ export function formatarData(iso: string, lang: Lang): string {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(ano, mes - 1, dia)));
 }
+
+export interface Secao {
+  id: string;
+  titulo: string;
+}
+
+function slug(texto: string): string {
+  return (
+    texto
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      // Até 60 caracteres, sem cortar palavra no meio.
+      .replace(/^(.{0,60})(?:-.*)?$/, "$1") || "secao"
+  );
+}
+
+/** Sumário da notícia: os subtítulos (<h2>/<h3>) do corpo, cada um com um id
+ * para o link "ir para a seção". Só acrescenta o atributo id às tags dos
+ * subtítulos (o texto não muda); um id que já exista é mantido. */
+export function secoesDoCorpo(html: string): { html: string; secoes: Secao[] } {
+  const secoes: Secao[] = [];
+  const usados = new Set<string>();
+  const novoHtml = html.replace(/<(h[23])\b([^>]*)>([\s\S]*?)<\/\1>/gi, (tag, nome: string, attrs: string, dentro: string) => {
+    // Tags do subtítulo são inline (<span>, <font>, <i>): saem sem virar
+    // espaço, senão "(sobre a tabela)</span>:" vira "(sobre a tabela) :".
+    const titulo = semHtml(dentro.replace(/<[^>]+>/g, ""));
+    if (!titulo) return tag;
+    const existente = /\bid\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1];
+    let id = existente ?? slug(titulo);
+    if (!existente) {
+      const base = id;
+      for (let i = 2; usados.has(id); i++) id = `${base}-${i}`;
+    }
+    usados.add(id);
+    secoes.push({ id, titulo });
+    return existente ? tag : `<${nome}${attrs} id="${id}">${dentro}</${nome}>`;
+  });
+  return { html: novoHtml, secoes };
+}

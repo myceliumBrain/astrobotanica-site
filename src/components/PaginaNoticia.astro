@@ -7,7 +7,7 @@
 import ContadorAcessos from "./ContadorAcessos.astro";
 import Base from "../layouts/Base.astro";
 import { t, caminhoNoIdioma, type Lang } from "../lib/i18n";
-import { corpoHtmlDaPagina, formatarData, resumo, type Noticia } from "../lib/noticias";
+import { corpoHtmlDaPagina, formatarData, resumo, secoesDoCorpo, type Noticia } from "../lib/noticias";
 import { citacaoAbnt, doiNormalizado, urlLattes, urlOrcid } from "../lib/citacao";
 import { dataIso, noticiaJsonLd } from "../lib/seo";
 import { srcsetImagem } from "../lib/capa";
@@ -61,6 +61,14 @@ const jsonLd = noticiaJsonLd(noticia, {
 const publicadoIso = dataIso(n.date, n.time);
 
 const redes = redesDeCompartilhamento(urlCanonica, n.title);
+
+// Sumário de seções: atalhos para os subtítulos do corpo. Só aparece com 3 ou
+// mais seções — num texto curto o quadro mais atrapalha do que ajuda.
+const SUMARIO_MIN = 3;
+const { html: corpo, secoes } = secoesDoCorpo(avisarImagensIa(corpoHtmlDaPagina(noticia), lang));
+const temSumario = secoes.length >= SUMARIO_MIN;
+// A página usa <base href="/">: um "#id" puro apontaria para a home.
+const caminhoDaPagina = caminhoNoIdioma(path, lang);
 
 // Cartão do autor: integrante com o mesmo nome em data/members.json.
 const membro = n.author ? membros.find((m) => m.name === n.author) : undefined;
@@ -173,7 +181,24 @@ const listasLaterais = [
 
       <div class="article-layout">
         <div class="article-main">
-          <div class="article-body" set:html={avisarImagensIa(corpoHtmlDaPagina(noticia), lang)} />
+          {
+            temSumario && (
+              <details class="noticia-sumario" id="sumario" open>
+                <summary>
+                  <span class="noticia-sumario-titulo">{t(lang, "artigo.tocIntro", { count: secoes.length })}</span>
+                </summary>
+                <ol class="noticia-sumario-lista">
+                  {secoes.map((s) => (
+                    <li>
+                      <a href={`${caminhoDaPagina}#${s.id}`}>{s.titulo}</a>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )
+          }
+
+          <div class="article-body" set:html={corpo} />
 
           {/* Blocos do fim, todos na mesma caixa: fonte original (se houver),
               referências, erratas, como citar, uso de I.A., autor e licença. */}
@@ -343,6 +368,13 @@ const listasLaterais = [
       )
     }
   </section>
+  {
+    temSumario && (
+      <a href={`${caminhoDaPagina}#sumario`} class="noticia-sumario-voltar" hidden aria-hidden="true" tabindex="-1">
+        ↑ {t(lang, "artigo.tocButton")}
+      </a>
+    )
+  }
   <ContadorAcessos />
 </Base>
 
@@ -363,6 +395,31 @@ const listasLaterais = [
       setTimeout(() => aviso.remove(), 2600);
     });
   });
+
+  // Sumário de seções. Os links são âncoras comuns (funcionam sem JS);
+  // o script só fecha o quadro depois do clique, para o leitor não precisar
+  // rolar por cima da lista ao voltar, e mostra o botão "↑ Seções" quando o
+  // quadro sai da tela — ele volta ao quadro já aberto.
+  const sumario = document.querySelector<HTMLDetailsElement>(".noticia-sumario");
+  const voltar = document.querySelector<HTMLAnchorElement>(".noticia-sumario-voltar");
+  if (sumario && voltar) {
+    // Os links já vêm com o caminho canônico; aqui passam a usar o endereço
+    // aberto de fato (ex.: com index.html), para nunca recarregar a página.
+    const aqui = location.pathname + location.search;
+    sumario.querySelectorAll<HTMLAnchorElement>("a[href*='#']").forEach((a) => {
+      a.setAttribute("href", aqui + a.hash);
+      a.addEventListener("click", () => (sumario.open = false));
+    });
+    voltar.setAttribute("href", aqui + "#sumario");
+    voltar.hidden = false;
+    voltar.removeAttribute("aria-hidden");
+    voltar.removeAttribute("tabindex");
+    voltar.addEventListener("click", () => (sumario.open = true));
+    // Visível só depois que o quadro inteiro ficou para trás (acima da tela).
+    const atualizar = () => voltar.classList.toggle("visivel", sumario.getBoundingClientRect().bottom < 0);
+    addEventListener("scroll", atualizar, { passive: true });
+    atualizar();
+  }
 
   // "Acesso em": a data do dia em que o leitor está citando, no mesmo
   // formato ABNT da data de publicação (ex.: "1 nov. 2026").
@@ -526,5 +583,103 @@ const listasLaterais = [
   }
   .noticia-licenca a {
     color: var(--accent-700);
+  }
+
+  /* Sumário: aberto ao carregar a página (para o leitor ver que existe);
+     pode ser recolhido pelo título. */
+  .noticia-sumario {
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent-700);
+    background: var(--bg-panel);
+  }
+  .noticia-sumario summary {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 0.7rem var(--space-3);
+    cursor: pointer;
+    list-style: none;
+  }
+  .noticia-sumario summary::-webkit-details-marker {
+    display: none;
+  }
+  .noticia-sumario summary::after {
+    content: "▾";
+    margin-left: auto;
+    color: var(--accent-700);
+    transition: transform 0.2s ease;
+  }
+  .noticia-sumario[open] summary::after {
+    transform: rotate(180deg);
+  }
+  .noticia-sumario-titulo {
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--accent-800);
+  }
+  .noticia-sumario-lista {
+    margin: 0;
+    padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 1.2rem);
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+  .noticia-sumario-lista li + li {
+    margin-top: 0.4rem;
+  }
+  .noticia-sumario-lista li::marker {
+    font-family: var(--font-mono);
+    font-size: 0.8em;
+    color: var(--ink-dim);
+  }
+  .noticia-sumario-lista a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .noticia-sumario-lista a:hover {
+    color: var(--accent-700);
+    text-decoration: underline;
+  }
+  /* Ao pular para uma seção, o subtítulo não fica escondido sob o cabeçalho fixo. */
+  .article-body :global(h2[id]),
+  .article-body :global(h3[id]),
+  .noticia-sumario {
+    scroll-margin-top: 6rem;
+  }
+
+  /* Botão "↑ Seções": discreto, no canto, só depois de passar do sumário. */
+  .noticia-sumario-voltar {
+    position: fixed;
+    right: var(--space-3);
+    bottom: var(--space-3);
+    z-index: 30;
+    padding: 0.45rem 0.8rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent-800);
+    text-decoration: none;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(0.5rem);
+    transition:
+      opacity 0.2s ease,
+      transform 0.2s ease;
+  }
+  .noticia-sumario-voltar.visivel {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+  .noticia-sumario-voltar:hover {
+    border-color: var(--accent-700);
+  }
+  .noticia-sumario-voltar[hidden] {
+    display: none;
   }
 </style>
