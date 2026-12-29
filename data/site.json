@@ -209,5 +209,11 @@
     "en": {
       "bandeira": ""
     }
-  }
+  },
+  "socialLinks": [
+    {
+      "label": "Instagram",
+      "url": "https://www.instagram.com/astrobotanica.com.br/"
+    }
+  ]
 }
